@@ -1,0 +1,16 @@
+# نظام
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~
+
+# سجلات ومخرجات محلية
+*.log
+*.tmp
+*.bak
+out/
+output/
+*.mp4
+*.mp3
+*.mkv
