@@ -11,8 +11,10 @@ One short command, `sol`, for everyday Solus work in the terminal: install, sear
 ```bash
 git clone https://github.com/fahad4x4/solus-helper.git
 cd solus-helper
-./install.sh        # copies sol to /usr/local/bin
+./install.sh        # copies sol to /usr/local/bin (creates it if missing)
 ```
+
+Target another directory with `./install.sh DIR`. When `/usr/local/bin` is not writable and sudo is unavailable, the script falls back to `~/.local/bin` and tells you if that directory is not on your `PATH`.
 
 ### Usage
 
@@ -43,7 +45,10 @@ Every real command is printed before it runs, so you learn eopkg as you go.
 
 ### Notes
 
-- Commands that change the system use `sudo` (you'll be asked for your password).
+- `sudo` is asked for per command, so the menu keeps working even when the session has no `sudo` right now.
+- Arabic is chosen from `SOL_LANG` or `LANG` (e.g. `LANG=ar_SA.UTF-8`). `bash -c 'sol'` and some `sudo` setups drop `LANG`, so `SOL_LANG=ar sol` is the reliable switch.
+- `sol rollback NUM` asks for confirmation unless you pass `-y`.
+- `sol help` and `sol version` work on any distro; everything else needs `eopkg`.
 - Tested with a mock `eopkg`; please open an issue if anything behaves differently on your Solus install.
 
 ### License
@@ -66,6 +71,8 @@ cd solus-helper
 ./install.sh
 ```
 
+لتحديد مجلد آخر: `./install.sh DIR`. وإذا كان `/usr/local/bin` غير قابل للكتابة وما فيه `sudo`، يستخدم السكربت `~/.local/bin` وينبّهك إذا لم يكن في `PATH`.
+
 ### الأوامر
 
 | الأمر | وش يسوي |
@@ -80,7 +87,7 @@ cd solus-helper
 | `sol c` | فحص التحديثات المتوفرة |
 | `sol up` | تحديث النظام وتطبيقات Flatpak |
 | `sol h [عدد]` | آخر العمليات |
-| `sol rollback رقم` | ترجيع النظام لعملية سابقة |
+| `sol rollback رقم` | ترجيع النظام لعملية سابقة (يسأل للتأكيد إلا مع `-y`) |
 | `sol clean` | حذف الحزم اليتيمة وتنظيف الذاكرة المؤقتة |
 | `sol fix` | إصلاح قاعدة الحزم والأقفال العالقة وفحص الملفات |
 | `sol reinstall اسم` | إعادة تثبيت حزمة معطوبة |
