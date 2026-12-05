@@ -16,6 +16,13 @@ cd solus-helper
 
 Target another directory with `./install.sh DIR`. When `/usr/local/bin` is not writable and sudo is unavailable, the script falls back to `~/.local/bin` and tells you if that directory is not on your `PATH`.
 
+Add `--completion` to also install shell completion (package names after `sol i`/`sol rm`, files after `sol f`, commands on the first word), and `--uninstall` to remove `sol` and its completion file:
+
+```bash
+./install.sh --completion
+./install.sh --uninstall
+```
+
 ### Usage
 
 | Command | What it does |
@@ -39,7 +46,12 @@ Target another directory with `./install.sh DIR`. When `/usr/local/bin` is not w
 | `sol sysinfo` | System summary |
 
 Add `-y` to answer yes automatically: `sol -y up`.
+Add `-n` (or `--dry-run`) to print the commands without running them: `sol -n install vlc`.
 Every real command is printed before it runs, so you learn eopkg as you go.
+
+`sol remove`, `sol clean` and `sol rollback` ask for confirmation, because they delete things; `-y` skips the question, `-n` prints what would happen instead.
+
+`sol version` prints the script version together with the `eopkg` and Flatpak versions and the distribution name, which is what to paste in a bug report.
 
 **Language:** Arabic when `LANG` starts with `ar`. Force it with `SOL_LANG=ar sol` or `SOL_LANG=en sol`. Set `NO_COLOR=1` to turn off colours.
 
@@ -47,7 +59,10 @@ Every real command is printed before it runs, so you learn eopkg as you go.
 
 - `sudo` is asked for per command, so the menu keeps working even when the session has no `sudo` right now.
 - Arabic is chosen from `SOL_LANG` or `LANG` (e.g. `LANG=ar_SA.UTF-8`). `bash -c 'sol'` and some `sudo` setups drop `LANG`, so `SOL_LANG=ar sol` is the reliable switch.
-- `sol rollback NUM` asks for confirmation unless you pass `-y`.
+- `sol remove`, `sol clean` and `sol rollback NUM` ask for confirmation unless you pass `-y`.
+- `sol -n COMMAND` prints the exact `eopkg`/`flatpak` commands without running them; nothing is changed.
+- Running `sol` with no command opens the menu only on a terminal; in a script or pipe it prints the usage instead.
+- `sol version` shows `sol`, `eopkg`, Flatpak and the distribution, in one block.
 - `sol help` and `sol version` work on any distro; everything else needs `eopkg`.
 - Tested with a mock `eopkg`; please open an issue if anything behaves differently on your Solus install.
 
@@ -73,6 +88,13 @@ cd solus-helper
 
 لتحديد مجلد آخر: `./install.sh DIR`. وإذا كان `/usr/local/bin` غير قابل للكتابة وما فيه `sudo`، يستخدم السكربت `~/.local/bin` وينبّهك إذا لم يكن في `PATH`.
 
+أضف `--completion` لتثبيت الإكمال التلقائي أيضًا (أسماء الحزم بعد `sol i`/`sol rm`، والملفات بعد `sol f`، والأوامر في أول كلمة)، و`--uninstall` لإزالة `sol` وملف الإكمال:
+
+```bash
+./install.sh --completion
+./install.sh --uninstall
+```
+
 ### الأوامر
 
 | الأمر | وش يسوي |
@@ -95,7 +117,13 @@ cd solus-helper
 | `sol devel` | تثبيت أدوات البرمجة |
 | `sol sysinfo` | ملخص النظام |
 
-أضف `-y` للموافقة التلقائية: `sol -y up`. وكل أمر حقيقي ينطبع قبل تنفيذه، فتتعلم eopkg وأنت تستخدمه.
+أضف `-y` للموافقة التلقائية: `sol -y up`.
+وأضف `-n` (أو `--dry-run`) لطباعة الأوامر دون تنفيذها: `sol -n install vlc`.
+وكل أمر حقيقي ينطبع قبل تنفيذه، فتتعلم eopkg وأنت تستخدمه.
+
+الأوامر `sol remove` و`sol clean` و`sol rollback` تسأل للتأكيد لأنها تحذف؛ و`-y` يتخطى السؤال، و`-n` يطبع ما سيحدث بدل تنفيذه.
+
+و`sol version` يطبع إصدار السكربت مع إصدارَي `eopkg` وFlatpak واسم التوزيعة — وهذا ما تنسخه في تقرير أي مشكلة.
 
 **اللغة:** عربي تلقائياً إذا كان `LANG` يبدأ بـ `ar`، أو اختر بنفسك: `SOL_LANG=ar sol`.
 

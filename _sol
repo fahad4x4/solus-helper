@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# bash completion for sol (Solus helper) — installed by: ./install.sh --completion
+
+_sol() {
+    local cur first
+    COMPREPLY=()
+    cur="${COMP_WORDS[COMP_CWORD]}"
+    first="${COMP_WORDS[1]:-}"
+
+    if (( COMP_CWORD == 1 )); then
+        mapfile -t COMPREPLY < <(compgen -W "install i remove rm search s info file f list ls check c update up history h rollback clean fix reinstall repos devel sysinfo help version -y -n --dry-run -h --help -v --version" -- "$cur")
+        return 0
+    fi
+
+    case $first in
+        install|i|remove|rm|reinstall)
+            mapfile -t COMPREPLY < <(compgen -W "$(eopkg list-installed 2>/dev/null | awk 'NR>2 {print $1}')" -- "$cur")
+            ;;
+        search|s)
+            mapfile -t COMPREPLY < <(compgen -W "$(eopkg list-available 2>/dev/null | awk 'NR>2 {print $1}')" -- "$cur")
+            ;;
+        file|f)
+            mapfile -t COMPREPLY < <(compgen -f -- "$cur")
+            ;;
+        history|h)
+            mapfile -t COMPREPLY < <(compgen -W "5 10 15 20 30" -- "$cur")
+            ;;
+    esac
+    return 0
+}
+
+complete -F _sol sol

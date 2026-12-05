@@ -5,7 +5,7 @@
 
 set -uo pipefail
 
-VERSION="1.0.0"
+VERSION="1.1.0"
 
 # ---------- colours (off when not a terminal or NO_COLOR is set) ----------
 if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
@@ -36,16 +36,36 @@ case "${_a:-}" in
 esac
 unset _a
 ASSUME_YES=""
+DRY_RUN=0
 # flags: $ASSUME_YES goes last, as both eopkg and flatpak accept options anywhere.
-run()      { printf '%s$ %s%s\n' "$B" "$*" "$N"; }
+# run() prints the command and then executes it; --dry-run stops after printing.
+run() {
+    printf '%s$ %s%s\n' "$B" "$*" "$N"
+    (( DRY_RUN )) && return 0
+    "$@"
+}
 run_priv() { if (( EUID == 0 )); then run "$@"; else run sudo "$@"; fi; }
 sudo_if()  { if (( EUID == 0 )); then "$@"; else sudo "$@"; fi; }
 
 need_arg() { [[ -n "${1:-}" ]] || die "$(t "Missing argument. See: sol help" "ينقص اسم. شوف: sol help")"; }
 
+# Ask before anything destructive; -y and --dry-run skip the question.
+confirm() {
+    (( DRY_RUN )) && return 0
+    [[ -n "$ASSUME_YES" ]] && return 0
+    local ans
+    warn "$1"
+    read -rp "$(t "Continue? [y/N] " "متابعة؟ [y/N] ")" ans
+    [[ "$ans" == [yY]* ]]
+}
+
 # ---------- commands ----------
 cmd_install() { need_arg "${1:-}"; run_priv eopkg install -- "$@" $ASSUME_YES; }
-cmd_remove()  { need_arg "${1:-}"; run_priv eopkg remove  -- "$@" $ASSUME_YES; }
+cmd_remove()  {
+    need_arg "${1:-}"
+    confirm "$(t "About to remove: $*" "سيُحذف: $*")" || die "$(t "Cancelled." "أُلغي.")"
+    run_priv eopkg remove -- "$@" $ASSUME_YES
+}
 cmd_search()  { need_arg "${1:-}"; run eopkg search -- "$@"; }
 cmd_info()    { need_arg "${1:-}"; run eopkg info -- "$@"; }
 cmd_file()    { need_arg "${1:-}"; run eopkg search-file -- "$@"; }
@@ -79,15 +99,13 @@ cmd_rollback() {
     need_arg "${1:-}"
     [[ "$1" =~ ^[0-9]+$ ]] || die "$(t "Give the operation number from: sol history" "اكتب رقم العملية من: sol history")"
     # history -t takes no -y; ask first instead of silently applying.
-    if [[ -z "$ASSUME_YES" ]]; then
-        local ans
-        warn "$(t "This returns the system to how it was at operation #$1." "هذا يرجّع النظام لحالته عند العملية رقم $1.")"
-        read -rp "$(t "Continue? [y/N] " "متابعة؟ [y/N] ")" ans
-        [[ "$ans" == [yY]* ]] || die "$(t "Cancelled." "أُلغي.")"
-    fi
+    confirm "$(t "This returns the system to how it was at operation #$1." "هذا يرجّع النظام لحالته عند العملية رقم $1.")" \
+        || die "$(t "Cancelled." "أُلغي.")"
     run_priv eopkg history -t "$1"
 }
 cmd_clean() {
+    confirm "$(t "This removes orphaned packages, the package cache and unused Flatpak runtimes." "هذا يحذف الحزم اليتيمة وذاكرة الحزم وبيئات Flatpak غير المستخدمة.")" \
+        || die "$(t "Cancelled." "أُلغي.")"
     say "$(t "Removing orphaned packages..." "حذف الحزم اليتيمة غير المستخدمة...")"
     run_priv eopkg remove-orphans $ASSUME_YES || warn "$(t "remove-orphans failed" "فشل حذف الحزم اليتيمة")"
     say "$(t "Clearing package cache..." "تنظيف ذاكرة الحزم المؤقتة...")"
@@ -116,9 +134,26 @@ cmd_fix() {
 }
 cmd_reinstall() { need_arg "${1:-}"; run_priv eopkg install --reinstall -- "$@" $ASSUME_YES; }
 cmd_repos()  { run eopkg list-repo; }
+cmd_version() {
+    local osr=""
+    # shellcheck disable=SC1091
+    [[ -r /etc/os-release ]] && osr="$(. /etc/os-release 2>/dev/null; printf '%s' "${PRETTY_NAME:-}")"
+    printf 'sol %s\n' "$VERSION"
+    printf '%s: %s\n' "$(t "System" "النظام")" "${osr:-Solus}"
+    if command -v eopkg >/dev/null 2>&1; then
+        printf 'eopkg: %s\n' "$(eopkg --version 2>/dev/null | head -1)"
+    else
+        printf 'eopkg: %s\n' "$(t "not installed" "غير مثبت")"
+    fi
+    if command -v flatpak >/dev/null 2>&1; then
+        printf 'flatpak: %s\n' "$(flatpak --version 2>/dev/null | head -1)"
+    fi
+}
 cmd_devel()  { run_priv eopkg install -c system.devel $ASSUME_YES; }
 cmd_sysinfo() {
-    local osr=""; [[ -r /etc/os-release ]] && osr="$(. /etc/os-release 2>/dev/null; printf '%s' "${PRETTY_NAME:-}")"
+    local osr=""
+    # shellcheck disable=SC1091
+    [[ -r /etc/os-release ]] && osr="$(. /etc/os-release 2>/dev/null; printf '%s' "${PRETTY_NAME:-}")"
     printf '%s%s:%s  %s\n' "$B" "$(t "System" "النظام")" "$N" "${osr:-Solus}"
     printf '%s%s:%s  %s\n' "$B" "$(t "Kernel" "النواة")" "$N" "$(uname -r)"
     printf '%s%s:%s %s\n' "$B" "$(t "Desktop" "سطح المكتب")" "$N" "${XDG_CURRENT_DESKTOP:-?}"
@@ -153,7 +188,8 @@ $(t "Usage" "الاستخدام"): sol [-y] <$(t "command" "أمر")> [$(t "args
   sysinfo               $(t "system summary" "ملخص النظام")
   help | version
 
-  -y   $(t "answer yes automatically" "موافقة تلقائية")
+  -y   $(t "answer yes automatically (remove, clean, rollback)" "موافقة تلقائية (الحذف، التنظيف، الرجوع)")
+  -n   $(t "dry run: print the commands without running them" "تجربة جافة: اطبع الأوامر دون تنفيذ")
   $(t "Language: Arabic follows LANG=ar_*, or force with SOL_LANG=ar / SOL_LANG=en" "اللغة: عربي تلقائياً مع LANG=ar_* أو اختر SOL_LANG=ar / SOL_LANG=en")
 EOF
 }
@@ -195,10 +231,17 @@ menu() {
 }
 
 # ---------- main ----------
-if [[ "${1:-}" == "-y" ]]; then ASSUME_YES="-y"; shift || true; fi
+while [[ "${1:-}" == -* ]]; do
+    case $1 in
+        -y)           ASSUME_YES="-y" ;;
+        -n|--dry-run) DRY_RUN=1 ;;
+        *)            break ;;
+    esac
+    shift || true
+done
 cmd="${1:-}"; shift || true
 case "$cmd" in
-    "")            menu ;;
+    "")            if [[ -t 0 ]]; then menu; else usage; fi ;;
     install|i)     cmd_install "$@" ;;
     remove|rm)     cmd_remove "$@" ;;
     search|s)      cmd_search "$@" ;;
@@ -216,6 +259,6 @@ case "$cmd" in
     devel)         cmd_devel ;;
     sysinfo|info-system) cmd_sysinfo ;;
     help|-h|--help) usage ;;
-    version|-v|--version) echo "sol $VERSION" ;;
+    version|-v|--version) cmd_version ;;
     *) warn "$(t "Unknown command:" "أمر غير معروف:") $cmd"; usage; exit 1 ;;
 esac

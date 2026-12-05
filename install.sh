@@ -1,10 +1,38 @@
 #!/usr/bin/env bash
-# Installs the `sol` command into a directory on your PATH.
-# Usage: ./install.sh [DIR]     (default: /usr/local/bin, else ~/.local/bin)
+# Installs (or removes) the `sol` command, and optionally its bash completion.
+# Usage: ./install.sh [--completion] [DIR] [--uninstall]
 set -euo pipefail
 
-SRC="$(cd "$(dirname "$0")" && pwd)/sol"
-[[ -f "$SRC" ]] || { echo "sol not found next to install.sh" >&2; exit 1; }
+VERSION="1.1.0"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SRC="$HERE/sol"
+COMPLETION_SRC="$HERE/_sol"
+
+want_completion=0
+do_uninstall=0
+target=""
+
+for arg in "$@"; do
+    case $arg in
+        -h|--help)
+            cat <<EOF
+install.sh ${VERSION} — install the sol command
+
+Usage: ./install.sh [options] [DIR]
+
+  DIR                where to install sol (default: /usr/local/bin, else ~/.local/bin)
+  --completion       also install bash completion as _sol
+  --uninstall        remove sol (and its completion) instead of installing
+  -h, --help         show this help
+EOF
+            exit 0
+            ;;
+        --completion) want_completion=1 ;;
+        --uninstall)  do_uninstall=1 ;;
+        -*)           echo "Unknown option: $arg (try --help)" >&2; exit 1 ;;
+        *)            target=$arg ;;
+    esac
+done
 
 # Default target: /usr/local/bin when writable, otherwise ~/.local/bin.
 if [[ -d /usr/local/bin && -w /usr/local/bin ]]; then
@@ -14,7 +42,7 @@ elif [[ -d "$HOME/.local/bin" && -w "$HOME/.local/bin" ]]; then
 else
     DEFAULT_DIR=/usr/local/bin        # needs root; sudo is used below
 fi
-DEST_DIR="${1:-$DEFAULT_DIR}"
+DEST_DIR="${target:-$DEFAULT_DIR}"
 DEST="$DEST_DIR/sol"
 
 # For a missing directory, writability is decided by its nearest existing ancestor.
@@ -38,7 +66,47 @@ if (( EUID != 0 )) && ! writable; then
 fi
 priv() { if [[ -n "$SUDO" ]]; then sudo "$@"; else "$@"; fi; }
 
-# On a fresh system /usr/local/bin may not exist at all, which is what made
+# Completion goes to the same prefix when possible, otherwise the user's own dir.
+completion_dir() {
+    local candidates=("$HOME/.local/share/bash-completion/completions")
+    if [[ "$DEST_DIR" == /usr/local/bin || "$DEST_DIR" == /usr/bin ]]; then
+        candidates=("/usr/share/bash-completion/completions" "/usr/local/share/bash-completion/completions" "${candidates[@]}")
+    fi
+    local d
+    for d in "${candidates[@]}"; do
+        if [[ -d "$d" && -w "$d" ]] || { [[ ! -d "$d" ]] && can_write_parent "$d"; }; then
+            printf '%s' "$d"
+            return 0
+        fi
+    done
+    printf '%s' "${candidates[0]}"
+}
+can_write_parent() {
+    local d=$1
+    while [[ ! -d "$d" ]]; do d="$(dirname "$d")"; done
+    [[ -w "$d" ]]
+}
+
+if (( do_uninstall )); then
+    removed=0
+    if [[ -e "$DEST" ]]; then
+        if writable; then rm -f "$DEST"; else priv rm -f "$DEST"; fi
+        echo "Removed: $DEST"
+        removed=1
+    fi
+    cdir="$(completion_dir)"
+    if [[ -e "$cdir/_sol" ]]; then
+        if [[ -w "$cdir" ]]; then rm -f "$cdir/_sol"; else priv rm -f "$cdir/_sol"; fi
+        echo "Removed: $cdir/_sol"
+        removed=1
+    fi
+    (( removed )) || echo "Nothing to remove."
+    exit 0
+fi
+
+[[ -f "$SRC" ]] || { echo "sol not found next to install.sh" >&2; exit 1; }
+
+# On a fresh system /usr/local/bin may not exist at all, which made
 # `install` fail with "No such file or directory"; create the target first.
 if [[ ! -d "$DEST_DIR" ]]; then
     priv mkdir -p "$DEST_DIR"
@@ -48,6 +116,21 @@ if writable; then install -m 0755 "$SRC" "$DEST"
 else priv install -m 0755 "$SRC" "$DEST"; fi
 
 echo "Installed: $DEST"
+
+if (( want_completion )); then
+    if [[ ! -f "$COMPLETION_SRC" ]]; then
+        echo "Note: _sol not found next to install.sh; skipping completion." >&2
+    else
+        cdir="$(completion_dir)"
+        if [[ ! -d "$cdir" ]]; then
+            if can_write_parent "$cdir"; then mkdir -p "$cdir"; else priv mkdir -p "$cdir"; fi
+        fi
+        if [[ -w "$cdir" ]]; then install -m 0644 "$COMPLETION_SRC" "$cdir/_sol"
+        else priv install -m 0644 "$COMPLETION_SRC" "$cdir/_sol"; fi
+        echo "Completion: $cdir/_sol"
+        echo "Open a new shell (or run: source $cdir/_sol) to enable it."
+    fi
+fi
 
 # Warn when the directory is not on PATH.
 case ":$PATH:" in
